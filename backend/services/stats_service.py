@@ -40,9 +40,17 @@ def get_summary(db: Session, start_date: date | None, end_date: date | None) -> 
         for cat, amount in sorted(category_totals.items(), key=lambda x: -x[1])
     ]
 
+    # 일별 집계
+    daily_totals: dict[str, float] = {}
+    for r in receipts:
+        key = r.date.strftime("%Y-%m-%d")
+        daily_totals[key] = daily_totals.get(key, 0) + r.total_amount
+    daily_list = [{"date": k, "total_amount": v} for k, v in sorted(daily_totals.items())]
+
     return {
         "monthly": monthly_list,
         "by_category": by_category,
+        "daily": daily_list,
         "total_amount": total_amount,
         "receipt_count": receipt_count,
     }

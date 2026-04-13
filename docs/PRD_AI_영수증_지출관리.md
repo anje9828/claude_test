@@ -992,18 +992,33 @@ python init_db.py --reset   # 초기화 후 재삽입
 
 | Day | 작업 | 담당 영역 | 우선순위 |
 |-----|------|-----------|---------|
-| Day 16 | 메인 대시보드 (`/`) — SummaryCard 4종 구현 | FE | 🟠 P1 |
-| Day 16 | `MonthlyBarChart` — 최근 6개월 막대 차트 | FE | 🟠 P1 |
-| Day 17 | `CategoryPieChart` — 카테고리별 파이 차트 | FE | 🟠 P1 |
-| Day 17 | `DailyLineChart` — 일별 지출 추이 선 그래프 | FE | 🟡 P2 |
-| Day 18 | 통계 분석 화면 (`/stats`) — DateRangePicker 연동 | FE | 🟠 P1 |
-| Day 18 | 백-프론트 전체 API 연동 검증 및 데이터 바인딩 수정 | 공통 | 🔴 P0 |
-| Day 19 | 삭제 확인 다이얼로그, 빈 상태 화면 (Empty State) | FE | 🟡 P2 |
-| Day 19 | 페이지네이션 컴포넌트 연동 | FE | 🟡 P2 |
-| Day 20 | 모바일 반응형 레이아웃 검증 및 수정 | FE | 🟠 P1 |
-| Day 20 | 전반적인 UX 개선 (로딩·에러·성공 상태 일관성) | FE | 🟠 P1 |
+| Day 16 | 메인 대시보드 (`/`) — SummaryCard 4종 구현 | FE | 🟠 P1 | ✅ 완료 |
+| Day 16 | `MonthlyBarChart` — 최근 6개월 막대 차트 | FE | 🟠 P1 | ✅ 완료 |
+| Day 17 | `CategoryPieChart` — 카테고리별 파이 차트 | FE | 🟠 P1 | ✅ 완료 |
+| Day 17 | `DailyLineChart` — 일별 지출 추이 선 그래프 | FE | 🟡 P2 | ✅ 완료 |
+| Day 18 | 통계 분석 화면 (`/stats`) — DateRangePicker 연동 | FE | 🟠 P1 | ✅ 완료 |
+| Day 18 | 백-프론트 전체 API 연동 검증 및 데이터 바인딩 수정 | 공통 | 🔴 P0 | ✅ 완료 |
+| Day 19 | 삭제 확인 다이얼로그, 빈 상태 화면 (Empty State) | FE | 🟡 P2 | ✅ 완료 |
+| Day 19 | 페이지네이션 컴포넌트 연동 | FE | 🟡 P2 | ✅ 완료 |
+| Day 20 | 모바일 반응형 레이아웃 검증 및 수정 | FE | 🟠 P1 | ✅ 완료 |
+| Day 20 | 전반적인 UX 개선 (로딩·에러·성공 상태 일관성) | FE | 🟠 P1 | ✅ 완료 |
 
 **완료 기준:** 5개 전체 화면 정상 동작, 차트 데이터 정확성 검증
+
+#### Phase 4 구현 완료 내역 (2026-04-13)
+
+| 파일 | 구현 내용 |
+|------|----------|
+| `services/stats_service.py` | `daily` 일별 집계 추가 → `/api/stats/summary` 응답에 포함 |
+| `pages/Dashboard.jsx` | SummaryCard 4종 API 연동(이번달 지출·최다 카테고리·6개월 영수증수·월평균), MonthlyBarChart, CategoryPieChart(도넛), 최근 5건 영수증 목록 |
+| `pages/Stats.jsx` | DateRangePicker → 조회 버튼 연동, MonthlyBarChart(Y축 만단위), CategoryPieChart(도넛+범례), DailyLineChart |
+
+**Recharts v3.8.1 적용 패턴:**
+- `ResponsiveContainer` + `BarChart` / `PieChart` / `LineChart`
+- `Pie` 내부 `Cell` 컴포넌트로 카테고리별 색상 지정
+- 커스텀 `Tooltip` (`content` prop) — 한국어 금액 포맷 (`₩x,xxx`)
+- `YAxis` 틱: `만 단위` 포맷터 (`v / 10000`)
+- 로딩 스피너 / 빈 상태 컴포넌트 일관 적용
 
 ---
 
