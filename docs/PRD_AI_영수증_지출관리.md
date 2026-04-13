@@ -618,12 +618,10 @@ focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
 |------|------|------|
 | Python | 3.13 | 런타임 (3.14는 tokenizers 휠 미지원으로 비권장) |
 | FastAPI | 0.135.3 | REST API 서버, 자동 Swagger 문서화 |
-| LangChain | 1.2.15 | LLM 파이프라인 추상화 |
-| langchain-core | 1.2.28 | LangChain 핵심 인터페이스 |
-| langchain-upstage | 0.7.7 | Upstage Vision LLM OCR 연동 |
-| langchain-openai | 1.1.12 | OpenAI 호환 LLM 인터페이스 |
-| langgraph | 1.1.6 | LangChain 에이전트 워크플로우 |
-| langsmith | 0.7.30 | LLM 호출 추적 및 모니터링 |
+| openai SDK | 1.x | Upstage API 호출 (OpenAI 호환 인터페이스) |
+| requests | 2.x | Document Digitization API HTTP 직접 호출 |
+| **Upstage Document Digitization** | - | Step 1: 이미지/PDF → 텍스트 추출 (OCR) |
+| **Upstage solar-pro2** | - | Step 2: OCR 텍스트 → 구조화 JSON 변환 (※ solar-pro 지원 종료) |
 | SQLAlchemy | 2.0.49 | ORM (SQL Injection 방지) |
 | SQLite | 내장 | 데이터 저장소 |
 | python-multipart | 0.0.26 | 파일 업로드 처리 |
@@ -854,12 +852,54 @@ frontend/
 | Day 2 | React + Vite + TailwindCSS 프로젝트 초기화 | FE | 🔴 P0 | ✅ 완료 |
 | Day 3 | SQLite DB 스키마 설계 확정 (`receipts`, `receipt_items`) | BE | 🔴 P0 | ✅ 완료 |
 | Day 3 | SQLAlchemy 모델 및 초기 마이그레이션 작성 (`init_db.py`) | BE | 🔴 P0 | ✅ 완료 |
-| Day 4 | Upstage API Key 발급 및 연동 테스트 | BE | 🔴 P0 | ⬜ 미완료 |
+| Day 4 | Upstage API Key 발급 및 연동 테스트 | BE | 🔴 P0 | ✅ 완료 |
 | Day 4 | `.env` 환경변수 구조 확정, `.gitignore` 설정 | 공통 | 🔴 P0 | ✅ 완료 |
-| Day 5 | API 명세 최종 확정, Swagger 자동 문서 확인 | BE | 🟠 P1 | ⬜ 미완료 |
-| Day 5 | React Router 설치 및 기본 페이지 라우팅 구성 | FE | 🟠 P1 | ⬜ 미완료 |
+| Day 5 | API 명세 최종 확정, Swagger 자동 문서 확인 | BE | 🟠 P1 | ✅ 완료 |
+| Day 5 | React Router 설치 및 기본 페이지 라우팅 구성 | FE | 🟠 P1 | ✅ 완료 |
 
 **완료 기준:** FastAPI `/docs` 접근 가능, React 앱 로컬 실행 확인
+
+#### Day 5 구현 완료 내역 (2026-04-13)
+
+**BE — FastAPI Swagger 문서 검증**
+- 엔드포인트 7개 전체 `/openapi.json` 정상 노출 확인
+- `/health`, `/api/receipts/*`, `/api/stats/summary`, `/api/categories`
+
+**FE — React Router + 공통 레이아웃 + 5개 페이지 셸**
+
+| 파일 | 내용 |
+|------|------|
+| `components/common/Sidebar.jsx` | 데스크탑(w-56) / 태블릿 아이콘(w-16) / 모바일 하단 탭 반응형 |
+| `App.jsx` | Header + Sidebar + main 3단 레이아웃, max-w-[1280px] |
+| `pages/Dashboard.jsx` | SummaryCard ×4, 차트 플레이스홀더, 최근 내역 빈 상태 |
+| `pages/Upload.jsx` | 드롭존 UI 셸, 결과 미리보기 영역 |
+| `pages/ReceiptList.jsx` | 필터바(기간·카테고리·검색), 테이블 구조, 페이지네이션 자리 |
+| `pages/ReceiptDetail.jsx` | 이미지 영역, 날짜·상호명·카테고리 폼, 항목 테이블 |
+| `pages/Stats.jsx` | DateRangePicker, BarChart·PieChart·LineChart 플레이스홀더 |
+
+```
+✓ Vite 프로덕션 빌드 성공 (31 modules, 732ms)
+✓ React Router 5개 라우트 정상 동작 확인
+```
+
+---
+
+#### Day 4 구현 완료 내역 (2026-04-13)
+
+**`backend/test_ocr.py`** — Upstage API 2단계 파이프라인 연동 검증
+
+```bash
+python test_ocr.py                             # 기본: 이마트 영수증
+python test_ocr.py ../images/02_starbucks.png  # 특정 이미지 지정
+```
+
+- **Step 1**: Document Digitization API (`model: ocr`) → 이미지에서 텍스트 추출
+- **Step 2**: `solar-pro2` (chat completions) → OCR 텍스트를 구조화된 JSON으로 변환
+- ※ `information-extract` 모델 지원 종료 확인 → 2단계 파이프라인으로 대체
+- ※ `solar-pro` 모델 지원 종료 확인 → `solar-pro2`로 교체 (`ocr_service.py` 반영)
+- 이마트 영수증 테스트 결과: 17개 상품, 합계 523,330원 정상 추출
+
+---
 
 #### Day 3 구현 완료 내역 (2026-04-13)
 
@@ -882,21 +922,34 @@ python init_db.py --reset   # 초기화 후 재삽입
 
 **목표:** 핵심 API 전체 동작
 
-| Day | 작업 | 담당 영역 | 우선순위 |
-|-----|------|-----------|---------|
-| Day 6 | `POST /api/receipts/upload` — 파일 수신 및 저장 | BE | 🔴 P0 |
-| Day 6 | 파일 유효성 검사 (MIME 타입, 크기 10MB 제한) | BE | 🔴 P0 |
-| Day 7 | `ocr_service.py` — Upstage Vision LLM 호출 구현 | BE | 🔴 P0 |
-| Day 7 | OCR 결과 JSON 파싱 및 DB 저장 로직 | BE | 🔴 P0 |
-| Day 8 | `GET /api/receipts` — 목록 조회 (필터·페이지네이션) | BE | 🔴 P0 |
-| Day 8 | `GET /api/receipts/{id}` — 상세 조회 (items 포함) | BE | 🔴 P0 |
-| Day 9 | `PUT /api/receipts/{id}` — 수정 API | BE | 🟠 P1 |
-| Day 9 | `DELETE /api/receipts/{id}` — 삭제 API (CASCADE) | BE | 🟡 P2 |
-| Day 10 | `GET /api/stats/summary` — 통계 집계 API | BE | 🟠 P1 |
-| Day 10 | `GET /api/categories` — 카테고리 목록 API | BE | 🟠 P1 |
-| Day 10 | CORS 설정, 에러 핸들러 공통 등록 | BE | 🟠 P1 |
+| Day | 작업 | 담당 영역 | 우선순위 | 상태 |
+|-----|------|-----------|---------|------|
+| Day 6 | `POST /api/receipts/upload` — 파일 수신 및 저장 | BE | 🔴 P0 | ✅ 완료 |
+| Day 6 | 파일 유효성 검사 (MIME 타입, 크기 10MB 제한) | BE | 🔴 P0 | ✅ 완료 |
+| Day 7 | `ocr_service.py` — Upstage Vision LLM 호출 구현 | BE | 🔴 P0 | ✅ 완료 |
+| Day 7 | OCR 결과 JSON 파싱 및 DB 저장 로직 | BE | 🔴 P0 | ✅ 완료 |
+| Day 8 | `GET /api/receipts` — 목록 조회 (필터·페이지네이션) | BE | 🔴 P0 | ✅ 완료 |
+| Day 8 | `GET /api/receipts/{id}` — 상세 조회 (items 포함) | BE | 🔴 P0 | ✅ 완료 |
+| Day 9 | `PUT /api/receipts/{id}` — 수정 API | BE | 🟠 P1 | ✅ 완료 |
+| Day 9 | `DELETE /api/receipts/{id}` — 삭제 API (CASCADE) | BE | 🟡 P2 | ✅ 완료 |
+| Day 10 | `GET /api/stats/summary` — 통계 집계 API | BE | 🟠 P1 | ✅ 완료 |
+| Day 10 | `GET /api/categories` — 카테고리 목록 API | BE | 🟠 P1 | ✅ 완료 |
+| Day 10 | CORS 설정, 에러 핸들러 공통 등록 | BE | 🟠 P1 | ✅ 완료 |
 
 **완료 기준:** Postman/Swagger로 전 엔드포인트 정상 응답 확인
+
+#### Phase 2 구현 완료 내역 (2026-04-13)
+
+| 파일 | 구현 내용 |
+|------|----------|
+| `routers/receipts.py` | 업로드·목록·상세·수정·삭제 5개 엔드포인트 |
+| `routers/stats.py` | `GET /api/stats/summary` — 월별·카테고리별 집계 |
+| `routers/categories.py` | `GET /api/categories` — 8개 카테고리 고정 목록 |
+| `services/ocr_service.py` | Digitization API → solar-pro2 2단계 파이프라인, Mock 모드 |
+| `services/stats_service.py` | 월별·카테고리별·합계 Python 집계 로직 |
+| `utils/file_handler.py` | UUID 파일명, MIME+확장자 이중 검증, 10MB 제한 |
+| `schemas/receipt.py` | Pydantic 요청/응답 스키마 전체 |
+| `main.py` | CORS 미들웨어, 전역 예외 핸들러, lifespan DB 초기화 |
 
 ---
 
@@ -904,20 +957,32 @@ python init_db.py --reset   # 초기화 후 재삽입
 
 **목표:** 핵심 사용자 플로우 화면 구현
 
-| Day | 작업 | 담당 영역 | 우선순위 |
-|-----|------|-----------|---------|
-| Day 11 | 공통 레이아웃 구성 (Header, Sidebar, 반응형) | FE | 🟠 P1 |
-| Day 11 | `api/client.js` Axios 인스턴스 설정 (baseURL, 인터셉터) | FE | 🔴 P0 |
-| Day 12 | 영수증 업로드 화면 (`/upload`) — 파일 선택 UI | FE | 🔴 P0 |
-| Day 12 | 업로드 API 연동, 로딩 프로그레스바, 에러 Toast | FE | 🔴 P0 |
-| Day 13 | OCR 분석 결과 미리보기 화면 구현 | FE | 🔴 P0 |
-| Day 13 | 지출 내역 목록 화면 (`/receipts`) — 테이블 구현 | FE | 🔴 P0 |
-| Day 14 | 필터바 (날짜 범위, 카테고리, 키워드 검색) 구현 | FE | 🟠 P1 |
-| Day 14 | 지출 상세/수정 화면 (`/receipts/:id`) — 폼 구현 | FE | 🟠 P1 |
-| Day 15 | 항목 추가·삭제, 합계 자동 재계산 인터랙션 | FE | 🟠 P1 |
-| Day 15 | 영수증 원본 이미지 썸네일 및 확대 모달 | FE | 🟡 P2 |
+| Day | 작업 | 담당 영역 | 우선순위 | 상태 |
+|-----|------|-----------|---------|------|
+| Day 11 | 공통 레이아웃 구성 (Header, Sidebar, 반응형) | FE | 🟠 P1 | ✅ 완료 |
+| Day 11 | `api/client.js` Axios 인스턴스 설정 (baseURL, 인터셉터) | FE | 🔴 P0 | ✅ 완료 |
+| Day 12 | 영수증 업로드 화면 (`/upload`) — 파일 선택 UI | FE | 🔴 P0 | ✅ 완료 |
+| Day 12 | 업로드 API 연동, 로딩 스피너, 에러 Toast | FE | 🔴 P0 | ✅ 완료 |
+| Day 13 | OCR 분석 결과 미리보기 화면 구현 | FE | 🔴 P0 | ✅ 완료 |
+| Day 13 | 지출 내역 목록 화면 (`/receipts`) — 테이블 구현 | FE | 🔴 P0 | ✅ 완료 |
+| Day 14 | 필터바 (기간·카테고리·키워드 검색 + 400ms 디바운스) | FE | 🟠 P1 | ✅ 완료 |
+| Day 14 | 지출 상세/수정 화면 (`/receipts/:id`) — 폼 구현 | FE | 🟠 P1 | ✅ 완료 |
+| Day 15 | 항목 추가·삭제, 합계 자동 재계산 인터랙션 | FE | 🟠 P1 | ✅ 완료 |
+| Day 15 | 영수증 원본 이미지 썸네일 및 확대 모달 | FE | 🟡 P2 | ⏳ Phase 5로 이월 |
 
 **완료 기준:** 업로드 → OCR → 수정 → 저장 전체 플로우 브라우저에서 동작 확인
+
+#### Phase 3 구현 완료 내역 (2026-04-13)
+
+| 파일 | 구현 내용 |
+|------|----------|
+| `components/common/Sidebar.jsx` | 데스크탑(w-56) / 태블릿 아이콘(w-16) / 모바일 하단 탭 3단 반응형 |
+| `api/client.js` | Axios 인스턴스, 공통 에러 메시지 인터셉터 |
+| `api/receipts.js` | upload / getReceipts / getReceipt / updateReceipt / deleteReceipt |
+| `api/stats.js` | getStatsSummary / getCategories |
+| `pages/Upload.jsx` | 드래그&드롭, 클라이언트 사이드 파일 검증, 업로드 API 연동, OCR 결과 미리보기 패널, Toast |
+| `pages/ReceiptList.jsx` | API 데이터 바인딩, 기간·카테고리·키워드 필터(400ms 디바운스), 페이지네이션, 삭제 확인 다이얼로그 |
+| `pages/ReceiptDetail.jsx` | 영수증 조회/수정/삭제, 항목 추가·삭제, 합계 자동 계산, Toast, 삭제 확인 다이얼로그 |
 
 ---
 
