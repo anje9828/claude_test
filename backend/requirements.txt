@@ -1,0 +1,15 @@
+# Web Framework
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# Database
+sqlalchemy==2.0.40
+
+# LLM / OCR
+langchain==0.3.23
+langchain-upstage==0.4.0
+
+# Utilities
+python-dotenv==1.1.0
+aiofiles==24.1.0
