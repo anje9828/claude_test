@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -21,10 +22,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS 설정 — 개발 환경 (프론트엔드 Vite dev server)
+# CORS 설정
+# 로컬: CORS_ORIGINS 미설정 시 localhost 기본값
+# Vercel: 프론트·백이 동일 도메인이므로 CORS 불필요 → 환경변수로 추가 도메인 허용
+_raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000")
+CORS_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

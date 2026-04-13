@@ -1,7 +1,9 @@
 import axios from "axios";
 
 const client = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8000",
+  // Vercel: 프론트·백이 동일 도메인이면 VITE_API_BASE_URL 미설정 → 빈 문자열(same-origin)
+  // 로컬: frontend/.env 에 VITE_API_BASE_URL=http://localhost:8000 설정
+  baseURL: import.meta.env.VITE_API_BASE_URL ?? "",
   timeout: 30000,
 });
 

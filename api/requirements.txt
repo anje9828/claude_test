@@ -1,0 +1,17 @@
+# Vercel 서버리스 Python 런타임용 의존성
+# backend/requirements.txt 의 실제 사용 패키지만 포함 (langchain 계열 제외)
+
+# Web Framework
+fastapi>=0.135.0
+python-multipart>=0.0.26
+
+# Database
+sqlalchemy>=2.0.49
+
+# LLM / OCR (Upstage API — OpenAI SDK 호환)
+openai>=1.0.0
+requests>=2.28.0
+
+# Utilities
+python-dotenv>=1.2.0
+aiofiles>=25.1.0
