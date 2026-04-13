@@ -1,12 +1,15 @@
 """
-OCR 서비스 — Upstage Vision LLM 연동 (2주차 구현 예정)
+OCR 서비스 — Upstage Document AI 2단계 파이프라인
 
-현재는 개발/테스트용 Mock 응답을 반환합니다.
-UPSTAGE_API_KEY 설정 및 langchain-upstage 설치 후 실제 OCR로 전환합니다.
+Step 1: Upstage Document Digitization API → 이미지/PDF에서 텍스트 추출
+Step 2: Upstage solar-pro → 추출 텍스트를 구조화된 JSON으로 변환
+
+Mock 모드: UPSTAGE_API_KEY 미설정 시 파일명 기반 샘플 데이터 반환
 """
 
 import os
 import json
+import asyncio
 from datetime import date
 from dotenv import load_dotenv
 from fastapi import HTTPException
@@ -14,29 +17,52 @@ from fastapi import HTTPException
 load_dotenv()
 
 UPSTAGE_API_KEY = os.getenv("UPSTAGE_API_KEY", "")
+UPSTAGE_BASE_URL = "https://api.upstage.ai/v1"
+UPSTAGE_OCR_URL = f"{UPSTAGE_BASE_URL}/document-digitization"
 
-# LangChain 선택적 임포트 — 없어도 서버 기동 가능
+# OpenAI SDK (Upstage 호환) — 선택적 임포트
 try:
-    from langchain_upstage import ChatUpstage
-    from langchain_core.messages import HumanMessage
-    LANGCHAIN_AVAILABLE = True
+    import requests as _requests
+    from openai import OpenAI as _OpenAI
+    _client = _OpenAI(api_key=UPSTAGE_API_KEY, base_url=UPSTAGE_BASE_URL) if UPSTAGE_API_KEY else None
+    SDK_AVAILABLE = True
 except ImportError:
-    LANGCHAIN_AVAILABLE = False
+    _client = None
+    SDK_AVAILABLE = False
 
-OCR_PROMPT = """아래 영수증 이미지를 분석하여 다음 JSON 형식으로만 응답하세요.
-다른 텍스트 없이 JSON만 반환하세요.
+# JSON 파싱 헬퍼
+_JSON_FENCE = "```"
+
+_STRUCTURE_PROMPT = """\
+다음은 영수증 OCR 텍스트입니다. 아래 JSON 형식으로만 응답하세요. 다른 텍스트 없이 JSON만 반환하세요.
 
 {
   "date": "YYYY-MM-DD",
   "store_name": "상호명",
-  "items": [
-    {"name": "상품명", "quantity": 1, "price": 0}
-  ],
+  "items": [{"name": "상품명", "quantity": 1, "price": 0}],
   "total": 0,
   "category": "식료품|외식|쇼핑|교통|의료/건강|문화/여가|교육|기타 중 하나"
 }
 
-인식 불가 필드는 null로, 날짜 불명확 시 오늘 날짜로 채우세요."""
+규칙:
+- date: 인식 불가 시 오늘 날짜(YYYY-MM-DD)
+- items.price: 단가(원 단위 정수)
+- total: 최종 결제 금액(원 단위 정수)
+- category: 위 8가지 중 가장 적합한 하나만 선택
+
+영수증 텍스트:
+{ocr_text}"""
+
+
+def _extract_json(raw: str) -> dict:
+    """모델 응답에서 JSON 블록을 추출하여 파싱한다."""
+    text = raw.strip()
+    if _JSON_FENCE in text:
+        parts = text.split(_JSON_FENCE)
+        text = parts[1]
+        if text.startswith("json"):
+            text = text[4:]
+    return json.loads(text.strip())
 
 
 def _mock_ocr(image_path: str) -> dict:
@@ -44,32 +70,34 @@ def _mock_ocr(image_path: str) -> dict:
     filename = os.path.basename(image_path).lower()
 
     samples = {
-        "emart":    {"store_name": "이마트 강남점",   "category": "식료품",
-                     "items": [{"name": "우유 1L", "quantity": 2, "price": 3200},
-                                {"name": "식빵",   "quantity": 1, "price": 2500}], "total": 8900},
-        "starbucks":{"store_name": "스타벅스 역삼점", "category": "외식",
-                     "items": [{"name": "아메리카노", "quantity": 1, "price": 5500},
-                                {"name": "케이크",   "quantity": 1, "price": 6500}], "total": 12000},
-        "cu":       {"store_name": "CU 편의점",       "category": "식료품",
-                     "items": [{"name": "삼각김밥", "quantity": 2, "price": 1500},
-                                {"name": "음료수",  "quantity": 1, "price": 2000}], "total": 5000},
-        "lotteria": {"store_name": "롯데리아",         "category": "외식",
-                     "items": [{"name": "불고기버거세트", "quantity": 1, "price": 8500}], "total": 8500},
-        "ikea":     {"store_name": "IKEA 광명점",     "category": "쇼핑",
-                     "items": [{"name": "수납박스", "quantity": 2, "price": 12900}], "total": 25800},
-        "uniqlo":   {"store_name": "유니클로",         "category": "쇼핑",
-                     "items": [{"name": "기모후리스", "quantity": 1, "price": 39900}], "total": 39900},
-        "cgv":      {"store_name": "CGV 강남",         "category": "문화/여가",
-                     "items": [{"name": "영화 일반관", "quantity": 2, "price": 14000}], "total": 28000},
-        "megabox":  {"store_name": "메가박스",          "category": "문화/여가",
-                     "items": [{"name": "영화 일반관", "quantity": 1, "price": 13000}], "total": 13000},
-        "medical":  {"store_name": "서울내과의원",      "category": "의료/건강",
-                     "items": [{"name": "진찰료", "quantity": 1, "price": 15000}], "total": 15000},
-        "taxi":     {"store_name": "카카오택시",        "category": "교통",
-                     "items": [{"name": "택시요금", "quantity": 1, "price": 8300}], "total": 8300},
-        "gs25":     {"store_name": "GS25 편의점",      "category": "식료품",
-                     "items": [{"name": "컵라면", "quantity": 2, "price": 1500},
-                                {"name": "음료",  "quantity": 1, "price": 2000}], "total": 5000},
+        "emart":     {"store_name": "이마트 강남점",   "category": "식료품",
+                      "items": [{"name": "우유 1L",  "quantity": 2, "price": 3200},
+                                 {"name": "식빵",     "quantity": 1, "price": 2500}], "total": 8900},
+        "starbucks": {"store_name": "스타벅스 역삼점", "category": "외식",
+                      "items": [{"name": "아메리카노", "quantity": 1, "price": 5500},
+                                 {"name": "케이크",    "quantity": 1, "price": 6500}], "total": 12000},
+        "cu":        {"store_name": "CU 편의점",       "category": "식료품",
+                      "items": [{"name": "삼각김밥", "quantity": 2, "price": 1500},
+                                 {"name": "음료수",   "quantity": 1, "price": 2000}], "total": 5000},
+        "lotteria":  {"store_name": "롯데리아",         "category": "외식",
+                      "items": [{"name": "불고기버거세트", "quantity": 1, "price": 8500}], "total": 8500},
+        "ikea":      {"store_name": "IKEA 광명점",     "category": "쇼핑",
+                      "items": [{"name": "수납박스", "quantity": 2, "price": 12900}], "total": 25800},
+        "uniqlo":    {"store_name": "유니클로",         "category": "쇼핑",
+                      "items": [{"name": "기모후리스", "quantity": 1, "price": 39900}], "total": 39900},
+        "cgv":       {"store_name": "CGV 강남",         "category": "문화/여가",
+                      "items": [{"name": "영화 일반관", "quantity": 2, "price": 14000}], "total": 28000},
+        "megabox":   {"store_name": "메가박스",          "category": "문화/여가",
+                      "items": [{"name": "영화 일반관", "quantity": 1, "price": 13000}], "total": 13000},
+        "medical":   {"store_name": "서울내과의원",      "category": "의료/건강",
+                      "items": [{"name": "진찰료", "quantity": 1, "price": 15000}], "total": 15000},
+        "taxi":      {"store_name": "카카오택시",        "category": "교통",
+                      "items": [{"name": "택시요금", "quantity": 1, "price": 8300}], "total": 8300},
+        "gs25":      {"store_name": "GS25 편의점",      "category": "식료품",
+                      "items": [{"name": "컵라면", "quantity": 2, "price": 1500},
+                                 {"name": "음료",   "quantity": 1, "price": 2000}], "total": 5000},
+        "lotte":     {"store_name": "롯데백화점",        "category": "쇼핑",
+                      "items": [{"name": "의류", "quantity": 1, "price": 89000}], "total": 89000},
     }
 
     matched = next((v for k, v in samples.items() if k in filename), None)
@@ -82,67 +110,99 @@ def _mock_ocr(image_path: str) -> dict:
         }
 
     return {
-        "date": str(date.today()),
+        "date":       str(date.today()),
         "store_name": matched["store_name"],
-        "items": matched["items"],
-        "total": matched["total"],
-        "category": matched["category"],
+        "items":      matched["items"],
+        "total":      matched["total"],
+        "category":   matched["category"],
     }
 
 
-async def _real_ocr(image_path: str) -> dict:
-    """실제 Upstage Vision LLM OCR — LangChain 설치 후 사용."""
-    import base64
-
-    llm = ChatUpstage(api_key=UPSTAGE_API_KEY, model="solar-pro")
-
-    with open(image_path, "rb") as f:
-        image_data = f.read()
-
+def _ocr_extract_text(image_path: str) -> str:
+    """
+    Upstage Document Digitization API로 이미지/PDF에서 텍스트를 추출한다.
+    (동기 함수 — asyncio.to_thread 로 래핑하여 호출)
+    """
     ext = os.path.splitext(image_path)[-1].lower()
-    mime_map = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-                ".png": "image/png", ".pdf": "application/pdf"}
+    mime_map = {
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+        ".png": "image/png",  ".pdf": "application/pdf",
+    }
     mime_type = mime_map.get(ext, "image/jpeg")
-    encoded = base64.b64encode(image_data).decode("utf-8")
 
-    message = HumanMessage(content=[
-        {"type": "text", "text": OCR_PROMPT},
-        {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{encoded}"}},
-    ])
+    headers = {"Authorization": f"Bearer {UPSTAGE_API_KEY}"}
+    with open(image_path, "rb") as f:
+        resp = _requests.post(
+            UPSTAGE_OCR_URL,
+            headers=headers,
+            files={"document": (os.path.basename(image_path), f, mime_type)},
+            data={"model": "ocr"},
+            timeout=30,
+        )
 
-    response = await llm.ainvoke([message])
-    raw_text = response.content.strip()
+    resp.raise_for_status()
+    pages = resp.json().get("pages", [])
+    return "\n".join(p.get("text", "") for p in pages)
 
-    if "```" in raw_text:
-        raw_text = raw_text.split("```")[1]
-        if raw_text.startswith("json"):
-            raw_text = raw_text[4:]
 
-    return json.loads(raw_text)
+def _solar_structure(ocr_text: str) -> dict:
+    """
+    solar-pro 모델로 OCR 텍스트를 구조화된 JSON으로 변환한다.
+    (동기 함수 — asyncio.to_thread 로 래핑하여 호출)
+    """
+    prompt = _STRUCTURE_PROMPT.format(ocr_text=ocr_text[:3000])
+
+    response = _client.chat.completions.create(
+        model="solar-pro",
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0,
+    )
+
+    raw = response.choices[0].message.content
+    result = _extract_json(raw)
+
+    # 날짜 누락 방어
+    if not result.get("date"):
+        result["date"] = str(date.today())
+
+    return result
+
+
+async def _real_ocr(image_path: str) -> dict:
+    """2단계 파이프라인을 비동기로 실행한다."""
+    # 블로킹 I/O를 별도 스레드에서 실행
+    ocr_text = await asyncio.to_thread(_ocr_extract_text, image_path)
+    result = await asyncio.to_thread(_solar_structure, ocr_text)
+    return result
 
 
 async def analyze_receipt(image_path: str) -> dict:
     """
     영수증 이미지를 분석하여 구조화된 JSON을 반환한다.
 
-    - UPSTAGE_API_KEY 설정 + langchain-upstage 설치 시: 실제 OCR 실행
-    - 그 외: 개발용 Mock 응답 반환
+    - UPSTAGE_API_KEY 설정 시: Upstage OCR + solar-pro 실제 분석
+    - 미설정 시: 개발용 Mock 응답 반환
     """
-    use_real_ocr = LANGCHAIN_AVAILABLE and bool(UPSTAGE_API_KEY)
+    use_real = SDK_AVAILABLE and bool(UPSTAGE_API_KEY) and _client is not None
 
-    if use_real_ocr:
+    if use_real:
         try:
             return await _real_ocr(image_path)
         except json.JSONDecodeError:
             raise HTTPException(
                 status_code=502,
-                detail={"code": "OCR_FAILED", "message": "영수증 분석 결과를 파싱할 수 없습니다."},
+                detail={
+                    "code": "OCR_PARSE_FAILED",
+                    "message": "영수증 분석 결과를 파싱할 수 없습니다.",
+                },
             )
         except Exception as e:
             raise HTTPException(
                 status_code=502,
-                detail={"code": "OCR_FAILED", "message": f"영수증 분석 중 오류: {str(e)}"},
+                detail={
+                    "code": "OCR_FAILED",
+                    "message": f"영수증 분석 중 오류: {str(e)}",
+                },
             )
 
-    # Mock 모드 — 개발/테스트용
     return _mock_ocr(image_path)

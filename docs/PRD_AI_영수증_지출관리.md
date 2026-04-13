@@ -846,18 +846,35 @@ frontend/
 
 | Day | 작업 | 담당 영역 | 우선순위 |
 |-----|------|-----------|---------|
-| Day 1 | Git 저장소 초기화, 브랜치 전략 설정 (main/develop) | 공통 | 🔴 P0 |
-| Day 1 | `backend/`, `frontend/` 디렉토리 구조 생성 | 공통 | 🔴 P0 |
-| Day 2 | Python 가상환경 설정, FastAPI 프로젝트 초기화 | BE | 🔴 P0 |
-| Day 2 | React + Vite + TailwindCSS 프로젝트 초기화 | FE | 🔴 P0 |
-| Day 3 | SQLite DB 스키마 설계 확정 (`receipts`, `receipt_items`) | BE | 🔴 P0 |
-| Day 3 | SQLAlchemy 모델 및 초기 마이그레이션 작성 | BE | 🔴 P0 |
-| Day 4 | Upstage API Key 발급 및 연동 테스트 | BE | 🔴 P0 |
-| Day 4 | `.env` 환경변수 구조 확정, `.gitignore` 설정 | 공통 | 🔴 P0 |
-| Day 5 | API 명세 최종 확정, Swagger 자동 문서 확인 | BE | 🟠 P1 |
-| Day 5 | React Router 설치 및 기본 페이지 라우팅 구성 | FE | 🟠 P1 |
+| Day | 작업 | 담당 영역 | 우선순위 | 상태 |
+|-----|------|-----------|---------|------|
+| Day 1 | Git 저장소 초기화, 브랜치 전략 설정 (main/develop) | 공통 | 🔴 P0 | ✅ 완료 |
+| Day 1 | `backend/`, `frontend/` 디렉토리 구조 생성 | 공통 | 🔴 P0 | ✅ 완료 |
+| Day 2 | Python 가상환경 설정, FastAPI 프로젝트 초기화 | BE | 🔴 P0 | ✅ 완료 |
+| Day 2 | React + Vite + TailwindCSS 프로젝트 초기화 | FE | 🔴 P0 | ✅ 완료 |
+| Day 3 | SQLite DB 스키마 설계 확정 (`receipts`, `receipt_items`) | BE | 🔴 P0 | ✅ 완료 |
+| Day 3 | SQLAlchemy 모델 및 초기 마이그레이션 작성 (`init_db.py`) | BE | 🔴 P0 | ✅ 완료 |
+| Day 4 | Upstage API Key 발급 및 연동 테스트 | BE | 🔴 P0 | ⬜ 미완료 |
+| Day 4 | `.env` 환경변수 구조 확정, `.gitignore` 설정 | 공통 | 🔴 P0 | ✅ 완료 |
+| Day 5 | API 명세 최종 확정, Swagger 자동 문서 확인 | BE | 🟠 P1 | ⬜ 미완료 |
+| Day 5 | React Router 설치 및 기본 페이지 라우팅 구성 | FE | 🟠 P1 | ⬜ 미완료 |
 
 **완료 기준:** FastAPI `/docs` 접근 가능, React 앱 로컬 실행 확인
+
+#### Day 3 구현 완료 내역 (2026-04-13)
+
+**`backend/init_db.py`** — DB 초기화 및 개발용 시드 스크립트
+
+```bash
+python init_db.py           # 테이블만 생성
+python init_db.py --seed    # 테이블 + 샘플 데이터 15개 삽입
+python init_db.py --reset   # 초기화 후 재삽입
+```
+
+- `create_all()` 호출로 `receipts`, `receipt_items` 테이블 자동 생성
+- 최근 3개월 분산 샘플 데이터 15개 (총 358,300원) 삽입
+- 카테고리: 쇼핑·식료품·문화/여가·외식·의료/건강·교통 6종 포함
+- `GET /api/stats/summary` 월별·카테고리별 집계 정상 동작 확인
 
 ---
 
