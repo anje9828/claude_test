@@ -46,10 +46,10 @@ claude_upstage_ocr/
 
 ```bash
 cd backend
-python -m venv venv
-source venv/Scripts/activate     # Windows
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+py -3.13 -m venv venv            # Python 3.13 필수 (3.14는 tokenizers 휠 미지원)
+venv\Scripts\activate            # Windows CMD
+pip install --prefer-binary -r requirements.txt
+uvicorn main:app --reload
 ```
 
 - API 문서: `http://localhost:8000/docs` (Swagger UI 자동 생성)
