@@ -18,7 +18,7 @@ load_dotenv()
 
 UPSTAGE_API_KEY = os.getenv("UPSTAGE_API_KEY", "")
 UPSTAGE_BASE_URL = "https://api.upstage.ai/v1"
-UPSTAGE_OCR_URL = f"{UPSTAGE_BASE_URL}/document-digitization"
+UPSTAGE_DOC_PARSE_URL = f"{UPSTAGE_BASE_URL}/document-parse"   # 구 /document-digitization 대체
 
 # OpenAI SDK (Upstage 호환) — 선택적 임포트
 try:
@@ -33,7 +33,7 @@ except ImportError:
 # JSON 파싱 헬퍼
 _JSON_FENCE = "```"
 
-_STRUCTURE_PROMPT = """\
+_STRUCTURE_PROMPT_PREFIX = """\
 다음은 영수증 OCR 텍스트입니다. 아래 JSON 형식으로만 응답하세요. 다른 텍스트 없이 JSON만 반환하세요.
 
 {
@@ -51,7 +51,7 @@ _STRUCTURE_PROMPT = """\
 - category: 위 8가지 중 가장 적합한 하나만 선택
 
 영수증 텍스트:
-{ocr_text}"""
+"""
 
 
 def _extract_json(raw: str) -> dict:
@@ -120,7 +120,8 @@ def _mock_ocr(image_path: str) -> dict:
 
 def _ocr_extract_text(image_path: str) -> str:
     """
-    Upstage Document Digitization API로 이미지/PDF에서 텍스트를 추출한다.
+    Upstage Document Parse API로 이미지/PDF에서 텍스트를 추출한다.
+    (구 Document Digitization API → /document-parse 로 엔드포인트 변경)
     (동기 함수 — asyncio.to_thread 로 래핑하여 호출)
     """
     ext = os.path.splitext(image_path)[-1].lower()
@@ -133,27 +134,38 @@ def _ocr_extract_text(image_path: str) -> str:
     headers = {"Authorization": f"Bearer {UPSTAGE_API_KEY}"}
     with open(image_path, "rb") as f:
         resp = _requests.post(
-            UPSTAGE_OCR_URL,
+            UPSTAGE_DOC_PARSE_URL,
             headers=headers,
             files={"document": (os.path.basename(image_path), f, mime_type)},
-            data={"model": "ocr"},
-            timeout=30,
+            timeout=60,
         )
 
     resp.raise_for_status()
-    pages = resp.json().get("pages", [])
+    data = resp.json()
+
+    # 신규 document-parse 응답 형식: {"content": {"text": "...", "html": "...", "markdown": "..."}}
+    if "content" in data:
+        text = (
+            data["content"].get("text")
+            or data["content"].get("markdown")
+            or ""
+        )
+        return text.strip()
+
+    # 구 document-digitization 폴백: {"pages": [{"text": "..."}, ...]}
+    pages = data.get("pages", [])
     return "\n".join(p.get("text", "") for p in pages)
 
 
 def _solar_structure(ocr_text: str) -> dict:
     """
-    solar-pro 모델로 OCR 텍스트를 구조화된 JSON으로 변환한다.
+    solar-pro2 모델로 OCR 텍스트를 구조화된 JSON으로 변환한다.
     (동기 함수 — asyncio.to_thread 로 래핑하여 호출)
     """
-    prompt = _STRUCTURE_PROMPT.format(ocr_text=ocr_text[:3000])
+    prompt = _STRUCTURE_PROMPT_PREFIX + ocr_text[:3000]
 
     response = _client.chat.completions.create(
-        model="solar-pro",
+        model="solar-pro3",   # solar-pro2 → solar-pro3 (2026-04 모델 업데이트)
         messages=[{"role": "user", "content": prompt}],
         temperature=0,
     )

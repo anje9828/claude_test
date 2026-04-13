@@ -619,9 +619,9 @@ focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
 | Python | 3.13 | 런타임 (3.14는 tokenizers 휠 미지원으로 비권장) |
 | FastAPI | 0.135.3 | REST API 서버, 자동 Swagger 문서화 |
 | openai SDK | 1.x | Upstage API 호출 (OpenAI 호환 인터페이스) |
-| requests | 2.x | Document Digitization API HTTP 직접 호출 |
-| **Upstage Document Digitization** | - | Step 1: 이미지/PDF → 텍스트 추출 (OCR) |
-| **Upstage solar-pro2** | - | Step 2: OCR 텍스트 → 구조화 JSON 변환 (※ solar-pro 지원 종료) |
+| requests | 2.x | Document Parse API HTTP 직접 호출 |
+| **Upstage Document Parse** | - | Step 1: 이미지/PDF → 텍스트 추출 (`/v1/document-parse`) |
+| **Upstage solar-pro3** | - | Step 2: OCR 텍스트 → 구조화 JSON 변환 (※ solar-pro2 지원 종료) |
 | SQLAlchemy | 2.0.49 | ORM (SQL Injection 방지) |
 | SQLite | 내장 | 데이터 저장소 |
 | python-multipart | 0.0.26 | 파일 업로드 처리 |
@@ -893,10 +893,12 @@ python test_ocr.py                             # 기본: 이마트 영수증
 python test_ocr.py ../images/02_starbucks.png  # 특정 이미지 지정
 ```
 
-- **Step 1**: Document Digitization API (`model: ocr`) → 이미지에서 텍스트 추출
-- **Step 2**: `solar-pro2` (chat completions) → OCR 텍스트를 구조화된 JSON으로 변환
+- **Step 1**: Document Parse API (`/v1/document-parse`) → 이미지에서 텍스트 추출
+- **Step 2**: `solar-pro3` (chat completions) → OCR 텍스트를 구조화된 JSON으로 변환
 - ※ `information-extract` 모델 지원 종료 확인 → 2단계 파이프라인으로 대체
-- ※ `solar-pro` 모델 지원 종료 확인 → `solar-pro2`로 교체 (`ocr_service.py` 반영)
+- ※ `solar-pro` 모델 지원 종료 확인 → `solar-pro2`로 교체 후, `solar-pro2` 지원 종료로 `solar-pro3`으로 재교체
+- ※ Document Digitization API (`/document-digitization`) 지원 종료 → `/document-parse`로 마이그레이션 (2026-04)
+- ※ 신규 응답 형식: `{"content": {"text": "...", "markdown": "..."}}` (구: `{"pages": [...]}`) — 폴백 파싱 유지
 - 이마트 영수증 테스트 결과: 17개 상품, 합계 523,330원 정상 추출
 
 ---
@@ -945,7 +947,7 @@ python init_db.py --reset   # 초기화 후 재삽입
 | `routers/receipts.py` | 업로드·목록·상세·수정·삭제 5개 엔드포인트 |
 | `routers/stats.py` | `GET /api/stats/summary` — 월별·카테고리별 집계 |
 | `routers/categories.py` | `GET /api/categories` — 8개 카테고리 고정 목록 |
-| `services/ocr_service.py` | Digitization API → solar-pro2 2단계 파이프라인, Mock 모드 |
+| `services/ocr_service.py` | Document Parse API → solar-pro3 2단계 파이프라인, Mock 모드 |
 | `services/stats_service.py` | 월별·카테고리별·합계 Python 집계 로직 |
 | `utils/file_handler.py` | UUID 파일명, MIME+확장자 이중 검증, 10MB 제한 |
 | `schemas/receipt.py` | Pydantic 요청/응답 스키마 전체 |
